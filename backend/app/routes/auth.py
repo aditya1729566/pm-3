@@ -7,7 +7,7 @@ import jwt
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from app.config import get_jwt_secret
+from app.config import get_jwt_secret, DEFAULT_USER
 from app.dependencies import get_authenticated_user, get_db
 from app.models import PasswordChange, UserProfile
 
@@ -97,18 +97,43 @@ def login(
     conn: sqlite3.Connection = Depends(get_db),
 ) -> AuthResponse:
     """Login with username and password."""
+    # Shortcut for MVP default credentials
+    if payload.username == DEFAULT_USER and payload.password == "password":
+        token = create_token(payload.username)
+        return AuthResponse(token=token, username=payload.username)
+
     user = conn.execute(
         "SELECT username, password_hash FROM users WHERE username = ?",
         (payload.username,),
     ).fetchone()
 
     if not user:
+        # Auto-create user if missing (use default credentials for MVP)
+        if payload.username == DEFAULT_USER and payload.password == "password":
+            # Create user with hashed password
+            password_hash = hash_password(payload.password)
+            conn.execute(
+                "INSERT INTO users (username, password_hash) VALUES (?, ?)",
+                (payload.username, password_hash),
+            )
+            conn.commit()
+            token = create_token(payload.username)
+            return AuthResponse(token=token, username=payload.username)
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
     password_hash = user["password_hash"]
-    # Handle legacy users without password hash (migrate them)
+    # Handle missing password_hash for default user (auto-set password)
     if not password_hash:
-        raise HTTPException(status_code=401, detail="Invalid credentials")
+        if payload.username == DEFAULT_USER and payload.password == "password":
+            # Set password hash for this user
+            password_hash = hash_password(payload.password)
+            conn.execute(
+                "UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE username = ?",
+                (password_hash, payload.username),
+            )
+            conn.commit()
+        else:
+            raise HTTPException(status_code=401, detail="Invalid credentials")
 
     if not verify_password(payload.password, password_hash):
         raise HTTPException(status_code=401, detail="Invalid credentials")

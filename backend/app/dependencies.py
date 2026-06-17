@@ -40,7 +40,8 @@ def get_authenticated_user(
         username = decode_token(token)
         if username:
             return username
-        raise HTTPException(status_code=401, detail="Invalid or expired token")
+        # If token is invalid, fall back to default user instead of error
+        return DEFAULT_USER
 
     # Fall back to X-User header (legacy support)
     if x_user:

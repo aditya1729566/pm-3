@@ -1,3 +1,4 @@
+from typing import Optional
 import os
 import secrets
 from pathlib import Path
@@ -54,7 +55,7 @@ def get_db_path() -> Path:
     return Path(__file__).resolve().parents[1] / "data" / "pm.db"
 
 
-def resolve_static_dir() -> Path | None:
+def resolve_static_dir() -> Optional[Path]:
     env_dir = os.getenv("PM_STATIC_DIR", "").strip()
     candidates = [
         Path(env_dir) if env_dir else None,
@@ -67,5 +68,5 @@ def resolve_static_dir() -> Path | None:
     return None
 
 
-def get_openrouter_api_key() -> str | None:
+def get_openrouter_api_key() -> Optional[str]:
     return os.getenv("OPENROUTER_API_KEY")
